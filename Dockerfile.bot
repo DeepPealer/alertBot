@@ -11,6 +11,7 @@ COPY database.py .
 COPY bot.py .
 COPY seed_data.py .
 COPY migrate_users.py .
+COPY promote_user.py .
 
 # Копируем пакет хэндлеров
 COPY handlers/ handlers/

@@ -1,229 +1,642 @@
 <!DOCTYPE html>
 <html lang="ru">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Панель Диспетчера</title>
+    <title>Диспетчерская — AlertBot</title>
+    <meta name="description" content="Панель диспетчера для управления заявками об отключениях электроснабжения в Гомеле">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="style.css">
+
+    <!-- Leaflet.js для карты -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet Heatmap -->
+    <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
     <style>
+        /* ── Дизайн-система ──────────────────────────────────────── */
+        :root {
+            --bg:         #0f1117;
+            --bg-card:    #1a1d26;
+            --bg-card2:   #21253a;
+            --accent:     #4f8ef7;
+            --accent2:    #00d4ff;
+            --danger:     #f85149;
+            --warning:    #f59e0b;
+            --success:    #10b981;
+            --muted:      #6b7280;
+            --text:       #e2e8f0;
+            --text-dim:   #94a3b8;
+            --border:     rgba(255,255,255,0.07);
+            --radius:     14px;
+            --radius-sm:  8px;
+            --glow-blue:  0 0 20px rgba(79,142,247,0.25);
+            --glow-cyan:  0 0 20px rgba(0,212,255,0.2);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
         body {
             font-family: 'Inter', sans-serif;
-            background-color: var(--tg-theme-bg-color, #f5f5f5);
-            color: var(--tg-theme-text-color, #000);
-            margin: 0;
-            padding: 20px;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
         }
 
-        .container {
-            max-width: 800px;
-            margin: 0 auto;
-        }
-
-        h1 {
-            text-align: center;
-            margin-bottom: 20px;
-        }
-
-        .card {
-            background: var(--tg-theme-secondary-bg-color, #fff);
-            border-radius: 12px;
-            padding: 15px;
-            margin-bottom: 15px;
-            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+        /* ── Header ──────────────────────────────────────────────── */
+        .header {
+            background: linear-gradient(135deg, #1a1d26 0%, #0f1117 100%);
+            border-bottom: 1px solid var(--border);
+            padding: 16px 20px;
             display: flex;
-            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .header-left { display: flex; align-items: center; gap: 12px; }
+
+        .logo {
+            width: 38px; height: 38px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px;
+            box-shadow: var(--glow-blue);
+        }
+
+        .header-title { font-size: 17px; font-weight: 700; }
+        .header-subtitle { font-size: 11px; color: var(--text-dim); margin-top: 1px; }
+
+        .refresh-btn {
+            width: 36px; height: 36px;
+            background: var(--bg-card2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            color: var(--text-dim);
+            font-size: 16px;
+            transition: all 0.2s;
+        }
+        .refresh-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
+        .refresh-btn.spinning { animation: spin 0.8s linear infinite; }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Stats bar ───────────────────────────────────────────── */
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
             gap: 10px;
+            padding: 16px 16px 0;
         }
 
-        .card-header {
+        .stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 12px;
+            text-align: center;
+            transition: transform 0.2s;
+        }
+        .stat-card:hover { transform: translateY(-2px); }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            line-height: 1;
+            margin-bottom: 4px;
+        }
+        .stat-label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.5px; }
+
+        .stat-card.total   .stat-value { color: var(--accent); }
+        .stat-card.new     .stat-value { color: var(--text-dim); }
+        .stat-card.in-work .stat-value { color: var(--warning); }
+        .stat-card.resolved .stat-value { color: var(--success); }
+
+        /* ── Tabs ────────────────────────────────────────────────── */
+        .tabs {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            font-size: 0.9em;
-            color: var(--tg-theme-hint-color, #888);
+            gap: 4px;
+            padding: 14px 16px 0;
         }
 
-        .card-body {
-            font-size: 1.1em;
+        .tab {
+            flex: 1;
+            padding: 9px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--bg-card);
+            color: var(--text-dim);
+            font-size: 13px;
             font-weight: 500;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
         }
+        .tab.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            box-shadow: var(--glow-blue);
+        }
+        .tab:hover:not(.active) { border-color: var(--accent); color: var(--text); }
 
-        .card-footer {
+        /* ── Filter chips ────────────────────────────────────────── */
+        .filter-bar {
+            display: flex;
+            gap: 8px;
+            padding: 12px 16px 0;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+        .filter-bar::-webkit-scrollbar { display: none; }
+
+        .chip {
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-dim);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+        .chip.active { background: rgba(79,142,247,0.15); border-color: var(--accent); color: var(--accent); }
+
+        /* ── Content area ────────────────────────────────────────── */
+        .content { padding: 14px 16px 80px; }
+
+        /* ── Report Cards ────────────────────────────────────────── */
+        .report-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px;
+            margin-bottom: 10px;
+            border-left: 3px solid transparent;
+            transition: transform 0.2s, box-shadow 0.2s;
+            animation: fadeIn 0.3s ease;
+        }
+        .report-card:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(0,0,0,0.3); }
+        .report-card.status-new     { border-left-color: var(--muted); }
+        .report-card.status-in_work { border-left-color: var(--warning); }
+        .report-card.status-resolved { border-left-color: var(--success); opacity: 0.7; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+        .card-top {
             display: flex;
             justify-content: space-between;
-            align-items: center;
-            margin-top: 10px;
+            align-items: flex-start;
+            margin-bottom: 8px;
         }
+
+        .report-id { font-size: 11px; color: var(--text-dim); }
 
         .status-badge {
-            padding: 5px 10px;
+            padding: 3px 10px;
             border-radius: 20px;
-            font-size: 0.8em;
-            font-weight: bold;
+            font-size: 11px;
+            font-weight: 600;
             text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .badge-new     { background: rgba(107,114,128,0.2); color: var(--muted); }
+        .badge-in_work { background: rgba(245,158,11,0.15); color: var(--warning); }
+        .badge-resolved { background: rgba(16,185,129,0.15); color: var(--success); }
+
+        .card-description {
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 8px;
+            line-height: 1.4;
         }
 
-        .status-new {
-            background-color: #e0e0e0;
-            color: #333;
+        .card-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: var(--text-dim);
+            margin-bottom: 10px;
         }
 
-        .status-in_work {
-            background-color: #fff3cd;
-            color: #856404;
-        }
+        .card-location { display: flex; align-items: center; gap: 4px; }
 
-        .status-resolved {
-            background-color: #d4edda;
-            color: #155724;
-        }
+        .card-actions { display: flex; gap: 8px; }
 
-        button {
-            padding: 8px 16px;
+        .action-btn {
+            flex: 1;
+            padding: 8px;
             border: none;
-            border-radius: 8px;
+            border-radius: var(--radius-sm);
+            font-size: 12px;
             font-weight: 600;
             cursor: pointer;
-            transition: opacity 0.2s;
+            transition: all 0.2s;
         }
-
-        button:active {
-            opacity: 0.8;
-        }
-
         .btn-work {
-            background-color: var(--tg-theme-button-color, #3390ec);
-            color: var(--tg-theme-button-text-color, #fff);
+            background: rgba(79,142,247,0.15);
+            color: var(--accent);
+            border: 1px solid rgba(79,142,247,0.3);
         }
-
+        .btn-work:hover { background: var(--accent); color: #fff; }
         .btn-resolve {
-            background-color: #28a745;
-            color: #fff;
+            background: rgba(16,185,129,0.15);
+            color: var(--success);
+            border: 1px solid rgba(16,185,129,0.3);
+        }
+        .btn-resolve:hover { background: var(--success); color: #fff; }
+
+        /* ── Map ─────────────────────────────────────────────────── */
+        #map-panel { display: none; }
+
+        .map-controls {
+            display: flex;
+            gap: 8px;
+            padding: 14px 16px 10px;
         }
 
-        /* Loader */
-        .loader {
-            border: 4px solid #f3f3f3;
-            border-top: 4px solid #3498db;
-            border-radius: 50%;
-            width: 30px;
-            height: 30px;
-            animation: spin 1s linear infinite;
-            margin: 20px auto;
+        .map-toggle-btn {
+            padding: 7px 16px;
+            border-radius: 20px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-dim);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .map-toggle-btn.active { background: rgba(0,212,255,0.15); border-color: var(--accent2); color: var(--accent2); }
+
+        #map {
+            height: calc(100vh - 280px);
+            min-height: 350px;
+            border-radius: var(--radius);
+            margin: 0 16px;
+            overflow: hidden;
+            border: 1px solid var(--border);
         }
 
-        @keyframes spin {
-            0% {
-                transform: rotate(0deg);
-            }
-
-            100% {
-                transform: rotate(360deg);
-            }
+        .leaflet-popup-content-wrapper {
+            background: var(--bg-card2) !important;
+            color: var(--text) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: var(--radius-sm) !important;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4) !important;
         }
+        .leaflet-popup-tip { background: var(--bg-card2) !important; }
+        .leaflet-popup-content { font-family: 'Inter', sans-serif !important; font-size: 13px; }
+
+        /* ── Empty state ─────────────────────────────────────────── */
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--text-dim);
+        }
+        .empty-state .empty-icon { font-size: 48px; margin-bottom: 12px; }
+        .empty-state p { font-size: 14px; }
+
+        /* ── Skeleton loader ─────────────────────────────────────── */
+        .skeleton {
+            background: linear-gradient(90deg, var(--bg-card) 25%, var(--bg-card2) 50%, var(--bg-card) 75%);
+            background-size: 200% 100%;
+            animation: shimmer 1.2s infinite;
+            border-radius: var(--radius-sm);
+            height: 14px;
+            margin-bottom: 8px;
+        }
+        @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+        .skeleton-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px;
+            margin-bottom: 10px;
+        }
+
+        /* ── Toast ───────────────────────────────────────────────── */
+        .toast {
+            position: fixed;
+            bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: var(--bg-card2);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px 20px;
+            font-size: 13px;
+            z-index: 999;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+            opacity: 0; transition: opacity 0.3s;
+            pointer-events: none;
+        }
+        .toast.show { opacity: 1; }
+        .toast.success { border-color: var(--success); color: var(--success); }
+        .toast.error   { border-color: var(--danger); color: var(--danger); }
     </style>
 </head>
 
 <body>
-    <div class="container">
-        <h1>Входящие заявки</h1>
-        <div id="reports-container">
-            <div class="loader"></div>
+    <!-- Header -->
+    <div class="header">
+        <div class="header-left">
+            <div class="logo">⚡</div>
+            <div>
+                <div class="header-title">Диспетчерская</div>
+                <div class="header-subtitle">Система управления заявками ЖКХ</div>
+            </div>
+        </div>
+        <div id="refreshBtn" class="refresh-btn" onclick="refresh()" title="Обновить">↻</div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-bar">
+        <div class="stat-card total">
+            <div class="stat-value" id="stat-total">—</div>
+            <div class="stat-label">Всего</div>
+        </div>
+        <div class="stat-card new">
+            <div class="stat-value" id="stat-new">—</div>
+            <div class="stat-label">Новых</div>
+        </div>
+        <div class="stat-card in-work">
+            <div class="stat-value" id="stat-in-work">—</div>
+            <div class="stat-label">В работе</div>
+        </div>
+        <div class="stat-card resolved">
+            <div class="stat-value" id="stat-resolved">—</div>
+            <div class="stat-label">Решено</div>
         </div>
     </div>
 
-    <script>
-        const tg = window.Telegram.WebApp;
-        tg.expand();
+    <!-- Tabs -->
+    <div class="tabs">
+        <div class="tab active" id="tab-list" onclick="switchTab('list')">📋 Заявки</div>
+        <div class="tab" id="tab-map" onclick="switchTab('map')">🗺️ Карта</div>
+    </div>
 
-        const API_URL = '/api'; // Relative path works because we serve from the same origin
+    <!-- List Panel -->
+    <div id="list-panel">
+        <!-- Filter chips -->
+        <div class="filter-bar">
+            <div class="chip active" data-filter="all"     onclick="setFilter(this)">Все</div>
+            <div class="chip"        data-filter="new"     onclick="setFilter(this)">🔵 Новые</div>
+            <div class="chip"        data-filter="in_work" onclick="setFilter(this)">🟡 В работе</div>
+            <div class="chip"        data-filter="resolved" onclick="setFilter(this)">🟢 Решённые</div>
+        </div>
+
+        <!-- Reports list -->
+        <div class="content">
+            <div id="reports-container">
+                <!-- Skeleton -->
+                <div class="skeleton-card">
+                    <div class="skeleton" style="width:40%; height:10px;"></div>
+                    <div class="skeleton" style="width:90%; height:14px; margin-top:10px;"></div>
+                    <div class="skeleton" style="width:60%; height:10px;"></div>
+                </div>
+                <div class="skeleton-card">
+                    <div class="skeleton" style="width:35%; height:10px;"></div>
+                    <div class="skeleton" style="width:80%; height:14px; margin-top:10px;"></div>
+                    <div class="skeleton" style="width:50%; height:10px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Map Panel -->
+    <div id="map-panel">
+        <div class="map-controls">
+            <div class="map-toggle-btn active" id="btn-markers" onclick="setMapMode('markers')">📍 Маркеры</div>
+            <div class="map-toggle-btn" id="btn-heatmap" onclick="setMapMode('heatmap')">🔥 Тепловая карта</div>
+        </div>
+        <div id="map"></div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const tg = window.Telegram && window.Telegram.WebApp;
+        if (tg) { tg.expand(); }
+
+        const API = '';
+        let allReports = [];
+        let currentFilter = 'all';
+        let currentTab = 'list';
+        let leafletMap = null;
+        let markersLayer = null;
+        let heatLayer = null;
+        let currentMapMode = 'markers';
+
+        // ── Data Fetching ─────────────────────────────────────────
+        async function fetchStats() {
+            try {
+                const res = await fetch(`${API}/api/stats`);
+                const s = await res.json();
+                document.getElementById('stat-total').textContent = s.total;
+                document.getElementById('stat-new').textContent = s.new;
+                document.getElementById('stat-in-work').textContent = s.in_work;
+                document.getElementById('stat-resolved').textContent = s.resolved;
+            } catch(e) { console.error('Stats error:', e); }
+        }
 
         async function fetchReports() {
             try {
-                const response = await fetch(`${API_URL}/reports`);
-                const reports = await response.json();
-                renderReports(reports);
-            } catch (error) {
-                console.error('Error fetching reports:', error);
-                document.getElementById('reports-container').innerHTML = '<p style="text-align:center; color:red;">Ошибка загрузки данных.</p>';
+                const res = await fetch(`${API}/api/reports`);
+                allReports = await res.json();
+                renderReports();
+            } catch(e) {
+                document.getElementById('reports-container').innerHTML =
+                    `<div class="empty-state"><div class="empty-icon">⚠️</div><p>Ошибка загрузки данных</p></div>`;
             }
         }
 
-        function renderReports(reports) {
-            const container = document.getElementById('reports-container');
-            container.innerHTML = '';
+        async function refresh() {
+            const btn = document.getElementById('refreshBtn');
+            btn.classList.add('spinning');
+            await Promise.all([fetchStats(), fetchReports()]);
+            if (currentTab === 'map') await loadMap();
+            btn.classList.remove('spinning');
+            showToast('Данные обновлены', 'success');
+        }
 
-            if (reports.length === 0) {
-                container.innerHTML = '<p style="text-align:center;">Нет новых заявок.</p>';
+        // ── Rendering ─────────────────────────────────────────────
+        function renderReports() {
+            const container = document.getElementById('reports-container');
+            const filtered = currentFilter === 'all'
+                ? allReports
+                : allReports.filter(r => r.status === currentFilter);
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="empty-state">
+                    <div class="empty-icon">📭</div>
+                    <p>${currentFilter === 'all' ? 'Нет заявок' : 'Нет заявок с таким статусом'}</p>
+                </div>`;
                 return;
             }
 
-            reports.forEach(report => {
+            container.innerHTML = '';
+            filtered.forEach(r => {
                 const card = document.createElement('div');
-                card.className = 'card';
+                card.className = `report-card status-${r.status}`;
 
-                let statusClass = 'status-new';
-                let statusText = 'Новая';
-                let actionButton = '';
+                const statusMap = {
+                    new:      { cls: 'badge-new',      label: '● Новая' },
+                    in_work:  { cls: 'badge-in_work',  label: '● В работе' },
+                    resolved: { cls: 'badge-resolved', label: '● Решено' },
+                };
+                const st = statusMap[r.status] || statusMap.new;
 
-                if (report.status === 'in_work') {
-                    statusClass = 'status-in_work';
-                    statusText = 'В работе';
-                    actionButton = `<button class="btn-resolve" onclick="updateStatus(${report.id}, 'resolved')">✅ Выполнено</button>`;
-                } else if (report.status === 'resolved') {
-                    statusClass = 'status-resolved';
-                    statusText = 'Решено';
-                } else {
-                    actionButton = `<button class="btn-work" onclick="updateStatus(${report.id}, 'in_work')">🛠 В работу</button>`;
+                let actions = '';
+                if (r.status === 'new') {
+                    actions = `<button class="action-btn btn-work" onclick="updateStatus(${r.id},'in_work')">🛠 В работу</button>`;
+                } else if (r.status === 'in_work') {
+                    actions = `<button class="action-btn btn-resolve" onclick="updateStatus(${r.id},'resolved')">✅ Выполнено</button>`;
                 }
 
                 card.innerHTML = `
-                    <div class="card-header">
-                        <span>ID: ${report.id}</span>
-                        <span>${report.created_at}</span>
+                    <div class="card-top">
+                        <span class="report-id">#${r.id}</span>
+                        <span class="status-badge ${st.cls}">${st.label}</span>
                     </div>
-                    <div class="card-body">
-                        ${report.description}
+                    <div class="card-description">${r.description}</div>
+                    <div class="card-meta">
+                        <span class="card-location">📍 ${r.user_info}</span>
+                        <span>${r.created_at.slice(5)}</span>
                     </div>
-                    <div style="font-size: 0.9em; color: #666;">
-                        От: ${report.user_info}
-                    </div>
-                    <div class="card-footer">
-                        <span class="status-badge ${statusClass}">${statusText}</span>
-                        ${actionButton}
-                    </div>
+                    ${actions ? `<div class="card-actions">${actions}</div>` : ''}
                 `;
                 container.appendChild(card);
             });
         }
 
-        async function updateStatus(reportId, newStatus) {
+        async function updateStatus(id, status) {
             try {
-                const response = await fetch(`${API_URL}/reports/${reportId}/status`, {
+                const res = await fetch(`${API}/api/reports/${id}/status`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ status: newStatus })
+                    body: JSON.stringify({ status })
                 });
-                const result = await response.json();
+                const result = await res.json();
                 if (result.success) {
-                    fetchReports(); // Refresh list
+                    showToast(status === 'in_work' ? '🛠 Заявка взята в работу' : '✅ Заявка закрыта', 'success');
+                    await Promise.all([fetchStats(), fetchReports()]);
                 } else {
-                    alert('Ошибка обновления статуса');
+                    showToast('Ошибка обновления', 'error');
                 }
-            } catch (error) {
-                console.error('Error updating status:', error);
-                alert('Ошибка сети');
-            }
+            } catch(e) { showToast('Ошибка сети', 'error'); }
         }
 
-        // Initial fetch
-        fetchReports();
+        // ── Filters & Tabs ────────────────────────────────────────
+        function setFilter(el) {
+            document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+            el.classList.add('active');
+            currentFilter = el.dataset.filter;
+            renderReports();
+        }
 
-        // Auto-refresh every 30 seconds
-        setInterval(fetchReports, 30000);
+        function switchTab(tab) {
+            currentTab = tab;
+            document.getElementById('tab-list').classList.toggle('active', tab === 'list');
+            document.getElementById('tab-map').classList.toggle('active', tab === 'map');
+            document.getElementById('list-panel').style.display = tab === 'list' ? 'block' : 'none';
+            document.getElementById('map-panel').style.display = tab === 'map' ? 'block' : 'none';
+            if (tab === 'map') loadMap();
+        }
+
+        // ── Map ───────────────────────────────────────────────────
+        async function loadMap() {
+            if (!leafletMap) {
+                leafletMap = L.map('map', { zoomControl: true }).setView([52.43, 31.00], 12);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap contributors',
+                    maxZoom: 19,
+                }).addTo(leafletMap);
+                markersLayer = L.layerGroup().addTo(leafletMap);
+            }
+
+            try {
+                const res = await fetch(`${API}/api/reports/geo`);
+                const geo = await res.json();
+                renderMapData(geo.features);
+            } catch(e) { showToast('Ошибка загрузки карты', 'error'); }
+        }
+
+        function renderMapData(features) {
+            markersLayer.clearLayers();
+            if (heatLayer) { leafletMap.removeLayer(heatLayer); heatLayer = null; }
+
+            if (currentMapMode === 'heatmap') {
+                const points = features.map(f => [
+                    f.geometry.coordinates[1],
+                    f.geometry.coordinates[0],
+                    1
+                ]);
+                heatLayer = L.heatLayer(points, { radius: 35, blur: 20, maxZoom: 17,
+                    gradient: {0.4:'blue', 0.65:'lime', 1:'red'} }).addTo(leafletMap);
+                return;
+            }
+
+            const colorMap = { new: '#6b7280', in_work: '#f59e0b', resolved: '#10b981' };
+            features.forEach(f => {
+                const [lon, lat] = f.geometry.coordinates;
+                const p = f.properties;
+                const color = colorMap[p.status] || '#6b7280';
+
+                const icon = L.divIcon({
+                    html: `<div style="
+                        width:14px; height:14px;
+                        background:${color}; border-radius:50%;
+                        border:2px solid #fff;
+                        box-shadow:0 0 6px ${color};
+                    "></div>`,
+                    className: '', iconSize: [14,14], iconAnchor: [7,7]
+                });
+
+                const statusLabel = {new:'Новая',in_work:'В работе',resolved:'Решено'}[p.status];
+
+                L.marker([lat, lon], {icon}).addTo(markersLayer)
+                    .bindPopup(`
+                        <b>#${p.id}</b> — ${statusLabel}<br>
+                        <span style="color:#94a3b8;font-size:11px">${p.created_at}</span><br><br>
+                        ${p.description}<br>
+                        <span style="color:#94a3b8;font-size:11px">📍 ${p.user_info}</span>
+                    `);
+            });
+        }
+
+        function setMapMode(mode) {
+            currentMapMode = mode;
+            document.getElementById('btn-markers').classList.toggle('active', mode === 'markers');
+            document.getElementById('btn-heatmap').classList.toggle('active', mode === 'heatmap');
+            if (leafletMap) loadMap();
+        }
+
+        // ── Toast ─────────────────────────────────────────────────
+        let toastTimer;
+        function showToast(msg, type = 'info') {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = `toast ${type} show`;
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+        }
+
+        // ── Init ──────────────────────────────────────────────────
+        fetchStats();
+        fetchReports();
+        setInterval(refresh, 30000);
     </script>
 </body>
-
 </html>

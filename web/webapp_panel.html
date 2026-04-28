@@ -3,44 +3,203 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Панель сотрудника</title>
+    <title>Панель сотрудника — AlertBot</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg:       var(--tg-theme-bg-color, #0f1117);
+            --bg-card:  var(--tg-theme-secondary-bg-color, #1a1d26);
+            --accent:   var(--tg-theme-button-color, #4f8ef7);
+            --accent-t: var(--tg-theme-button-text-color, #fff);
+            --text:     var(--tg-theme-text-color, #e2e8f0);
+            --hint:     var(--tg-theme-hint-color, #6b7280);
+            --danger:   #f85149;
+            --success:  #10b981;
+            --warning:  #f59e0b;
+            --border:   rgba(255,255,255,0.08);
+            --radius:   14px;
+            --radius-sm: 8px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            padding: 16px;
+            padding-bottom: 32px;
+            overscroll-behavior-y: none;
+        }
+
+        /* ── Header ───────────────────────────── */
+        .page-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .page-icon {
+            width: 40px; height: 40px;
+            background: linear-gradient(135deg, #4f8ef7, #00d4ff);
+            border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px;
+            flex-shrink: 0;
+        }
+        .page-title  { font-size: 18px; font-weight: 700; }
+        .page-sub    { font-size: 12px; color: var(--hint); margin-top: 2px; }
+
+        /* ── Sections ─────────────────────────── */
+        .section {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 14px;
+        }
+
+        .section-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--hint);
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* ── Form elements ────────────────────── */
+        label {
+            display: block;
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--hint);
+            margin-bottom: 6px;
+            margin-top: 12px;
+        }
+        label:first-of-type { margin-top: 0; }
+
+        select, textarea, input[type="number"], input[type="text"] {
+            width: 100%;
+            padding: 11px 14px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            font-size: 14px;
+            transition: border-color 0.2s;
+            -webkit-appearance: none;
+            appearance: none;
+        }
+        select:focus, textarea:focus, input:focus {
+            outline: none;
+            border-color: var(--accent);
+        }
+        select option { background: #1a1d26; }
+        textarea { resize: none; }
+
+        /* ── Buttons ──────────────────────────── */
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 13px;
+            margin-top: 14px;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-family: 'Inter', sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s, transform 0.1s;
+            text-align: center;
+        }
+        .btn:active { opacity: 0.85; transform: scale(0.98); }
+        .btn-primary { background: var(--accent); color: var(--accent-t); }
+        .btn-danger  { background: var(--danger); color: #fff; }
+
+        /* ── Status toast ─────────────────────── */
+        #statusMessage {
+            margin-top: 14px;
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            font-weight: 500;
+            text-align: center;
+            display: none;
+        }
+        #statusMessage.success { background: rgba(16,185,129,0.15); color: var(--success); border: 1px solid rgba(16,185,129,0.3); display: block; }
+        #statusMessage.error   { background: rgba(248,81,73,0.15);  color: var(--danger);  border: 1px solid rgba(248,81,73,0.3);  display: block; }
+        #statusMessage.info    { background: rgba(79,142,247,0.15); color: #4f8ef7;        border: 1px solid rgba(79,142,247,0.3); display: block; }
+
+        /* ── Warning banner ───────────────────── */
+        .not-in-tg {
+            text-align: center;
+            padding: 60px 20px;
+            color: var(--hint);
+        }
+        .not-in-tg .icon { font-size: 48px; margin-bottom: 12px; }
+        .not-in-tg p { font-size: 14px; line-height: 1.5; }
+    </style>
 </head>
+
 <body>
-    <div class="container">
-        <h1>Панель сотрудника</h1>
-
-        <div class="section" id="sendAlertSection">
-            <h2>Отправить оповещение</h2>
-            <label for="district">Район:</label>
-            <select id="districtSelect">
-                <option value="">-- Выберите район --</option>
-            </select>
-
-            <label for="microdistrict">Микрорайон:</label>
-            <select id="microdistrictSelect">
-                <option value="">-- Сначала выберите район --</option>
-            </select>
-
-            <label for="reason">Причина отключения:</label>
-            <textarea id="reasonText" rows="3" placeholder="Опишите причину"></textarea>
-            <button id="sendAlertButton">Отправить оповещение</button>
+    <div class="page-header">
+        <div class="page-icon">⚡</div>
+        <div>
+            <div class="page-title">Панель сотрудника</div>
+            <div class="page-sub">Управление оповещениями</div>
         </div>
-
-        <hr>
-
-        <div class="section" id="addEmployeeSection">
-            <h2>Добавить сотрудника</h2>
-            <label for="employeeId">Telegram ID сотрудника:</label>
-            <input type="number" id="employeeIdInput" placeholder="Введите ID">
-            <button id="addEmployeeButton">Добавить сотрудника</button>
-        </div>
-
-
-        <p id="statusMessage"></p>
     </div>
 
+    <!-- Отправка оповещения -->
+    <div class="section" id="sendAlertSection">
+        <div class="section-title">📢 Отправить оповещение</div>
+
+        <label for="districtSelect">Район</label>
+        <select id="districtSelect">
+            <option value="">— Выберите район —</option>
+        </select>
+
+        <label for="microdistrictSelect">Микрорайон</label>
+        <select id="microdistrictSelect">
+            <option value="">— Сначала выберите район —</option>
+        </select>
+
+        <label for="reasonText">Причина отключения</label>
+        <textarea id="reasonText" rows="3" placeholder="Опишите причину отключения..."></textarea>
+
+        <button id="sendAlertButton" class="btn btn-primary">⚡ Отправить оповещение</button>
+    </div>
+
+    <!-- Добавление сотрудника -->
+    <div class="section" id="addEmployeeSection">
+        <div class="section-title">👤 Добавить сотрудника</div>
+
+        <label for="employeeIdInput">Telegram ID сотрудника</label>
+        <input type="number" id="employeeIdInput" placeholder="Например: 123456789">
+
+        <button id="addEmployeeButton" class="btn btn-danger">➕ Добавить</button>
+    </div>
+
+    <p id="statusMessage"></p>
+
     <script src="app.js"></script>
+
+    <script>
+        // Если открыли не в Telegram — показываем заглушку
+        if (!window.Telegram || !window.Telegram.WebApp || !window.Telegram.WebApp.initData) {
+            document.body.innerHTML = `
+                <div class="not-in-tg">
+                    <div class="icon">📱</div>
+                    <p>Эта панель работает только внутри <b>Telegram</b>.<br>Откройте её через меню бота.</p>
+                </div>`;
+        }
+    </script>
 </body>
 </html>

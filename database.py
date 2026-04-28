@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine, Column, Integer, String, ForeignKey, DateTime, Boolean
+from sqlalchemy import create_engine, Column, Integer, String, ForeignKey, DateTime, Float
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 from datetime import datetime
 
@@ -23,11 +23,11 @@ class User(Base):
     id = Column(Integer, primary_key=True)
     telegram_id = Column(String, unique=True, nullable=False)
     role = Column(String, nullable=False)  # 'citizen', 'employee'
-    
+
     # For citizens
     district_id = Column(Integer, ForeignKey('districts.id'), nullable=True)
     microdistrict_id = Column(Integer, ForeignKey('microdistricts.id'), nullable=True)
-    
+
     # For 'Other' location
     custom_location = Column(String, nullable=True)
 
@@ -42,14 +42,17 @@ class Report(Base):
     description = Column(String, nullable=False)
     status = Column(String, default='new')  # 'new', 'in_work', 'resolved'
     created_at = Column(DateTime, default=datetime.utcnow)
-    
+
+    # ── GIS: координаты инцидента (Этап 2 диплома) ────────────────────────
+    # Заполняются автоматически на основе района пользователя
+    # или вручную при подаче заявки с координатами
+    lat = Column(Float, nullable=True)
+    lon = Column(Float, nullable=True)
+
     user = relationship("User", back_populates="reports")
 
 # ── Database setup ────────────────────────────────────────────────────────────
-# Читаем строку подключения из переменной окружения.
-# По умолчанию — SQLite для локального запуска без Docker.
 _DATABASE_URL = os.environ.get('DATABASE_URL', 'sqlite:///alertbot.db')
-
 engine = create_engine(_DATABASE_URL)
 Session = sessionmaker(bind=engine)
 
