@@ -1,6 +1,8 @@
 import os
+import csv
+import io
 from dotenv import load_dotenv
-from flask import Flask, request, jsonify, send_from_directory
+from flask import Flask, request, jsonify, send_from_directory, Response
 from database import Session, Report, User, District, Microdistrict
 from flask_cors import CORS
 from utils.geo import get_coordinates
@@ -124,6 +126,80 @@ def get_stats():
     resolved = session.query(Report).filter_by(status='resolved').count()
     session.close()
     return jsonify({'total': total, 'new': new, 'in_work': in_work, 'resolved': resolved})
+
+# ── API: Расширенная аналитика для графиков ──────────────────────────────────
+@app.route('/api/analytics', methods=['GET'])
+def get_analytics():
+    session = Session()
+    reports = session.query(Report).all()
+    
+    by_status = {'new': 0, 'in_work': 0, 'resolved': 0}
+    by_district = {}
+
+    for r in reports:
+        # Считаем статусы
+        if r.status in by_status:
+            by_status[r.status] += 1
+        else:
+            by_status[r.status] = 1
+            
+        # Считаем районы
+        user = session.query(User).get(r.user_id)
+        if user and user.district:
+            d_name = user.district.name
+            by_district[d_name] = by_district.get(d_name, 0) + 1
+        elif user and user.custom_location:
+            by_district['Другое'] = by_district.get('Другое', 0) + 1
+        else:
+            by_district['Неизвестно'] = by_district.get('Неизвестно', 0) + 1
+
+    session.close()
+    return jsonify({
+        'by_status': by_status,
+        'by_district': by_district
+    })
+
+# ── API: Экспорт в CSV ────────────────────────────────────────────────────────
+@app.route('/api/export', methods=['GET'])
+def export_csv():
+    session = Session()
+    reports = session.query(Report).all()
+    
+    # Используем StringIO как in-memory file
+    output = io.StringIO()
+    writer = csv.writer(output, delimiter=';', dialect='excel')
+    # Пишем заголовок
+    writer.writerow(['ID', 'Дата', 'Статус', 'Описание', 'Район', 'Микрорайон', 'Доп. инфо', 'ID Кластера'])
+    
+    for r in reports:
+        user = session.query(User).get(r.user_id)
+        district_name = user.district.name if user and user.district else ""
+        micro_name = user.microdistrict.name if user and user.microdistrict else ""
+        custom_loc = user.custom_location if user else ""
+        date_str = r.created_at.strftime('%Y-%m-%d %H:%M:%S')
+        
+        status_ru = {'new': 'Новая', 'in_work': 'В работе', 'resolved': 'Решено'}.get(r.status, r.status)
+        
+        writer.writerow([
+            r.id, 
+            date_str, 
+            status_ru, 
+            r.description, 
+            district_name, 
+            micro_name, 
+            custom_loc,
+            r.cluster_id if r.cluster_id else ""
+        ])
+        
+    session.close()
+    
+    # Оборачиваем в Response с правильными заголовками для скачивания (UTF-8 с BOM для Excel)
+    csv_data = '\ufeff' + output.getvalue()
+    return Response(
+        csv_data,
+        mimetype="text/csv",
+        headers={"Content-disposition": "attachment; filename=reports_export.csv"}
+    )
 
 if __name__ == '__main__':
     port = int(os.environ.get('FLASK_PORT', 5000))
