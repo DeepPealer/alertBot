@@ -1,0 +1,64 @@
+# ============================================================
+# docker-compose.yml — AlertBot (Дипломная работа)
+#
+# Запуск для локальной разработки:
+#   docker-compose up --build
+#
+# Первоначальное заполнение БД:
+#   docker-compose exec bot python seed_data.py
+#
+# Для продакшн-сервера (за reverse proxy):
+#   docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# ============================================================
+
+services:
+
+  # ─── PostgreSQL ───────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: alertbot_db
+    environment:
+      POSTGRES_USER: alertbot
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-alertbot_pass}
+      POSTGRES_DB: alertbot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U alertbot -d alertbot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ─── Telegram Bot ─────────────────────────────────────────
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.bot
+    container_name: alertbot_bot
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── Flask Web Server ─────────────────────────────────────
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile.server
+    container_name: alertbot_server
+    env_file: .env
+    ports:
+      # Локально: http://localhost:5000
+      # На сервере за nginx этот порт можно не пробрасывать
+      - "${FLASK_PORT:-5000}:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+# ─── Volumes ────────────────────────────────────────────────
+volumes:
+  pgdata:
+    driver: local

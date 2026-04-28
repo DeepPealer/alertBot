@@ -1,7 +1,10 @@
+import os
+from dotenv import load_dotenv
 from flask import Flask, request, jsonify, send_from_directory
 from database import Session, Report, User, District, Microdistrict
 from flask_cors import CORS
-import os
+
+load_dotenv()
 
 app = Flask(__name__, static_folder='web')
 CORS(app)
@@ -57,4 +60,6 @@ def update_report_status(report_id):
     return jsonify({'success': False, 'error': 'Report not found'}), 404
 
 if __name__ == '__main__':
-    app.run(port=5000, debug=True)
+    port = int(os.environ.get('FLASK_PORT', 5000))
+    debug = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    app.run(host='0.0.0.0', port=port, debug=debug)

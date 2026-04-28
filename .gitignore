@@ -1,2 +1,21 @@
-/.idea
+# Виртуальное окружение
 /.venv
+/.idea
+
+# Секреты — никогда не коммитить!
+.env
+
+# База данных SQLite (локальная разработка)
+*.db
+
+# Бинарники ngrok (не должны быть в репозитории)
+web/ngrok.exe
+web/.ngrok.exe.old
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Логи
+*.log

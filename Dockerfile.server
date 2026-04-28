@@ -1,0 +1,21 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# Копируем зависимости первыми для кэширования слоёв
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Копируем исходники
+COPY database.py .
+COPY server.py .
+
+# Копируем статику веб-панели (без бинарников ngrok)
+COPY web/app.js web/
+COPY web/dispatcher.html web/
+COPY web/style.css web/
+COPY web/webapp_panel.html web/
+
+EXPOSE 5000
+
+CMD ["python", "server.py"]

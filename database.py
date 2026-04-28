@@ -1,3 +1,4 @@
+import os
 from sqlalchemy import create_engine, Column, Integer, String, ForeignKey, DateTime, Boolean
 from sqlalchemy.orm import declarative_base, relationship, sessionmaker
 from datetime import datetime
@@ -44,8 +45,12 @@ class Report(Base):
     
     user = relationship("User", back_populates="reports")
 
-# Database setup
-engine = create_engine('sqlite:///alertbot.db')
+# ── Database setup ────────────────────────────────────────────────────────────
+# Читаем строку подключения из переменной окружения.
+# По умолчанию — SQLite для локального запуска без Docker.
+_DATABASE_URL = os.environ.get('DATABASE_URL', 'sqlite:///alertbot.db')
+
+engine = create_engine(_DATABASE_URL)
 Session = sessionmaker(bind=engine)
 
 def init_db():
