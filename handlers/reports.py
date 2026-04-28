@@ -4,6 +4,7 @@ handlers/reports.py
 """
 import telebot
 from database import Session, User, Report
+from utils.geo import get_coordinates, recalculate_clusters
 
 _bot: telebot.TeleBot = None
 
@@ -33,9 +34,20 @@ def _process_incident_report(message):
     user = session.query(User).filter_by(telegram_id=user_id).first()
 
     if user:
-        report = Report(user_id=user.id, description=description, status='new')
+        # Пытаемся получить координаты по микрорайону или району
+        lat, lon = None, None
+        if user.district:
+            district_name = user.district.name
+            micro_name = user.microdistrict.name if user.microdistrict else None
+            lat, lon = get_coordinates(district_name, micro_name)
+
+        report = Report(user_id=user.id, description=description, status='new', lat=lat, lon=lon)
         session.add(report)
         session.commit()
+        
+        # Запускаем пересчёт кластеров (дедупликацию)
+        recalculate_clusters(session)
+
         _bot.send_message(user_id, "✅ Ваша заявка принята! Мы передадим её диспетчеру.")
     else:
         _bot.send_message(user_id, "Ошибка: Пользователь не найден.")

@@ -505,12 +505,15 @@
                     actions = `<button class="action-btn btn-resolve" onclick="updateStatus(${r.id},'resolved')">✅ Выполнено</button>`;
                 }
 
+                let isCluster = r.cluster_id ? `<div style="margin-top:8px;"><span class="badge badge-danger" style="background:var(--danger);color:#fff;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:bold;">🔥 МАССОВАЯ АВАРИЯ</span></div>` : '';
+
                 card.innerHTML = `
                     <div class="card-top">
                         <span class="report-id">#${r.id}</span>
                         <span class="status-badge ${st.cls}">${st.label}</span>
                     </div>
                     <div class="card-description">${r.description}</div>
+                    ${isCluster}
                     <div class="card-meta">
                         <span class="card-location">📍 ${r.user_info}</span>
                         <span>${r.created_at.slice(5)}</span>
@@ -594,6 +597,31 @@
             }
 
             const colorMap = { new: '#6b7280', in_work: '#f59e0b', resolved: '#10b981' };
+            
+            // Группируем кластеры
+            const clusters = {};
+            features.forEach(f => {
+                const cId = f.properties.cluster_id;
+                if (cId) {
+                    if (!clusters[cId]) clusters[cId] = [];
+                    clusters[cId].push(f);
+                }
+            });
+
+            // Рисуем зоны массовых аварий (красные круги)
+            Object.values(clusters).forEach(group => {
+                // Берем координаты первой заявки как примерный центр кластера
+                const [lon, lat] = group[0].geometry.coordinates;
+                L.circle([lat, lon], {
+                    color: 'red',
+                    fillColor: '#f03',
+                    fillOpacity: 0.15,
+                    radius: 500, // Радиус 500 метров
+                    weight: 2
+                }).addTo(markersLayer)
+                .bindPopup(`<b>🔥 Массовая авария</b><br>Заявок в зоне: ${group.length}`);
+            });
+
             features.forEach(f => {
                 const [lon, lat] = f.geometry.coordinates;
                 const p = f.properties;

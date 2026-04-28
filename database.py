@@ -49,6 +49,9 @@ class Report(Base):
     lat = Column(Float, nullable=True)
     lon = Column(Float, nullable=True)
 
+    # ── GIS: ID кластера для массовых отключений
+    cluster_id = Column(Integer, nullable=True)
+
     user = relationship("User", back_populates="reports")
 
 # ── Database setup ────────────────────────────────────────────────────────────
