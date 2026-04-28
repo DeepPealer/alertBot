@@ -1,0 +1,52 @@
+from sqlalchemy import create_engine, Column, Integer, String, ForeignKey, DateTime, Boolean
+from sqlalchemy.orm import declarative_base, relationship, sessionmaker
+from datetime import datetime
+
+Base = declarative_base()
+
+class District(Base):
+    __tablename__ = 'districts'
+    id = Column(Integer, primary_key=True)
+    name = Column(String, unique=True, nullable=False)
+    microdistricts = relationship("Microdistrict", back_populates="district")
+
+class Microdistrict(Base):
+    __tablename__ = 'microdistricts'
+    id = Column(Integer, primary_key=True)
+    name = Column(String, nullable=False)
+    district_id = Column(Integer, ForeignKey('districts.id'))
+    district = relationship("District", back_populates="microdistricts")
+
+class User(Base):
+    __tablename__ = 'users'
+    id = Column(Integer, primary_key=True)
+    telegram_id = Column(String, unique=True, nullable=False)
+    role = Column(String, nullable=False)  # 'citizen', 'employee'
+    
+    # For citizens
+    district_id = Column(Integer, ForeignKey('districts.id'), nullable=True)
+    microdistrict_id = Column(Integer, ForeignKey('microdistricts.id'), nullable=True)
+    
+    # For 'Other' location
+    custom_location = Column(String, nullable=True)
+
+    reports = relationship("Report", back_populates="user")
+    district = relationship("District")
+    microdistrict = relationship("Microdistrict")
+
+class Report(Base):
+    __tablename__ = 'reports'
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey('users.id'))
+    description = Column(String, nullable=False)
+    status = Column(String, default='new')  # 'new', 'in_work', 'resolved'
+    created_at = Column(DateTime, default=datetime.utcnow)
+    
+    user = relationship("User", back_populates="reports")
+
+# Database setup
+engine = create_engine('sqlite:///alertbot.db')
+Session = sessionmaker(bind=engine)
+
+def init_db():
+    Base.metadata.create_all(engine)

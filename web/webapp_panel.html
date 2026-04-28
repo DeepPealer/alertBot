@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Панель сотрудника</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Панель сотрудника</h1>
+
+        <div class="section" id="sendAlertSection">
+            <h2>Отправить оповещение</h2>
+            <label for="district">Район:</label>
+            <select id="districtSelect">
+                <option value="">-- Выберите район --</option>
+            </select>
+
+            <label for="microdistrict">Микрорайон:</label>
+            <select id="microdistrictSelect">
+                <option value="">-- Сначала выберите район --</option>
+            </select>
+
+            <label for="reason">Причина отключения:</label>
+            <textarea id="reasonText" rows="3" placeholder="Опишите причину"></textarea>
+            <button id="sendAlertButton">Отправить оповещение</button>
+        </div>
+
+        <hr>
+
+        <div class="section" id="addEmployeeSection">
+            <h2>Добавить сотрудника</h2>
+            <label for="employeeId">Telegram ID сотрудника:</label>
+            <input type="number" id="employeeIdInput" placeholder="Введите ID">
+            <button id="addEmployeeButton">Добавить сотрудника</button>
+        </div>
+
+
+        <p id="statusMessage"></p>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
