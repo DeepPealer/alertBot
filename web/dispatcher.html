@@ -581,10 +581,15 @@
                 const points = features.map(f => [
                     f.geometry.coordinates[1],
                     f.geometry.coordinates[0],
-                    1
+                    1.0 // Интенсивность одной точки
                 ]);
-                heatLayer = L.heatLayer(points, { radius: 35, blur: 20, maxZoom: 17,
-                    gradient: {0.4:'blue', 0.65:'lime', 1:'red'} }).addTo(leafletMap);
+                heatLayer = L.heatLayer(points, { 
+                    radius: 40,      // Больше радиус пятна
+                    blur: 25,        // Сильнее размытие
+                    maxZoom: 16,     // Меньше "рассыпается" при зуме
+                    max: 0.6,        // Чем меньше, тем быстрее точка краснеет
+                    gradient: {0.3: 'blue', 0.5: 'lime', 0.8: 'orange', 1: 'red'} 
+                }).addTo(leafletMap);
                 return;
             }
 

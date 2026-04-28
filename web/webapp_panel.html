@@ -193,7 +193,7 @@
 
     <script>
         // Если открыли не в Telegram — показываем заглушку
-        if (!window.Telegram || !window.Telegram.WebApp || !window.Telegram.WebApp.initData) {
+        if (!window.Telegram || !window.Telegram.WebApp) {
             document.body.innerHTML = `
                 <div class="not-in-tg">
                     <div class="icon">📱</div>
