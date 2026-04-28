@@ -5,6 +5,17 @@ handlers/registration.py
 import telebot
 from database import Session, User, District, Microdistrict
 
+def get_citizen_keyboard():
+    markup = telebot.types.ReplyKeyboardMarkup(resize_keyboard=True, row_width=2)
+    markup.add(
+        telebot.types.KeyboardButton('🚨 Сообщить об аварии')
+    )
+    markup.add(
+        telebot.types.KeyboardButton('📋 Мои заявки'),
+        telebot.types.KeyboardButton('👤 Профиль')
+    )
+    return markup
+
 # Модульный бот и справочник районов (обновляются через register())
 _bot: telebot.TeleBot = None
 _districts: dict = {}
@@ -33,9 +44,10 @@ def register(bot: telebot.TeleBot, initial_districts: dict, get_districts_dict_f
             markup.add(citizen_button)
             bot.send_message(
                 user_id,
-                "Ваша безопасность — наш приоритет! Бот поможет вам быть в курсе всех "
-                "перебоев с электроснабжением в Гомеле. Зарегистрируйтесь и получайте "
-                "своевременные уведомления, чтобы избежать неприятных ситуаций.",
+                "👋 Добро пожаловать в службу ЖКХ Гомеля!\n\n"
+                "Ваша безопасность — наш приоритет. Мы поможем вам быть в курсе всех "
+                "перебоев с электроснабжением. Зарегистрируйтесь, чтобы вовремя получать уведомления "
+                "и быстро сообщать об авариях.",
                 reply_markup=markup,
             )
         elif user.role == 'employee':
@@ -48,18 +60,12 @@ def register(bot: telebot.TeleBot, initial_districts: dict, get_districts_dict_f
             elif user.district and user.microdistrict:
                 registered_district = f"{user.district.name}, {user.microdistrict.name}"
 
-            markup = telebot.types.InlineKeyboardMarkup()
-            report_button = telebot.types.InlineKeyboardButton(
-                '📢 Сообщить об отключении', callback_data='report_incident'
-            )
-            markup.add(report_button)
-
             bot.send_message(
                 user_id,
-                f"Привет! Вы уже зарегистрированы как житель в районе: *{registered_district}*.\n"
-                f"Теперь вы будете получать уведомления о перебоях с электроснабжением в вашем районе.\n\n"
-                f"Если ваш микрорайон изменился или вы хотите обновить данные, используйте команду /re_register.",
-                reply_markup=markup,
+                f"👋 С возвращением! Вы зарегистрированы в районе: *{registered_district}*.\n\n"
+                f"Используйте нижнее меню для управления заявками и профилем.",
+                parse_mode="Markdown",
+                reply_markup=get_citizen_keyboard(),
             )
         else:
             bot.send_message(user_id, f"Вы уже зарегистрированы как {user.role}.")
@@ -135,7 +141,7 @@ def register(bot: telebot.TeleBot, initial_districts: dict, get_districts_dict_f
                 bot.edit_message_text(
                     chat_id=call.message.chat.id,
                     message_id=call.message.message_id,
-                    text="Выберите ваш район:",
+                    text="📍 Выберите ваш район:",
                     reply_markup=markup,
                 )
             else:
@@ -200,10 +206,14 @@ def register(bot: telebot.TeleBot, initial_districts: dict, get_districts_dict_f
                     user.microdistrict_id = m.id
                     user.custom_location = None
                     session.commit()
-                    bot.edit_message_text(
+                    # Удаляем инлайн-сообщение
+                    bot.delete_message(call.message.chat.id, call.message.message_id)
+                    # Отправляем новое сообщение с Reply-клавиатурой
+                    bot.send_message(
                         chat_id=call.message.chat.id,
-                        message_id=call.message.message_id,
-                        text=f"Вы зарегистрированы как гражданин в районе {district_name}, микрорайон {microdistrict_name}.",
+                        text=f"✅ Отлично! Вы зарегистрированы:\n📍 Район: *{district_name}*\n🏘 Микрорайон: *{microdistrict_name}*\n\nТеперь вы можете отправлять заявки с помощью меню ниже.",
+                        parse_mode="Markdown",
+                        reply_markup=get_citizen_keyboard()
                     )
                 else:
                     bot.send_message(user_id, "Ошибка: Микрорайон не найден в базе.")
@@ -212,6 +222,49 @@ def register(bot: telebot.TeleBot, initial_districts: dict, get_districts_dict_f
 
         session.close()
 
+    # ── Профиль (Обработка кнопки) ───────────────────────────────────────────
+    @bot.message_handler(func=lambda message: message.text == '👤 Профиль')
+    def show_profile(message):
+        user_id = str(message.chat.id)
+        session = Session()
+        user = session.query(User).filter_by(telegram_id=user_id).first()
+
+        if user and user.role == 'citizen':
+            registered_district = "Неизвестно"
+            if user.custom_location:
+                registered_district = f"Другой ({user.custom_location})"
+            elif user.district and user.microdistrict:
+                registered_district = f"Район: {user.district.name}\n🏘 Микрорайон: {user.microdistrict.name}"
+
+            markup = telebot.types.InlineKeyboardMarkup()
+            markup.add(telebot.types.InlineKeyboardButton('✏️ Изменить район', callback_data='change_district'))
+
+            bot.send_message(
+                user_id,
+                f"👤 **Ваш профиль**\n\n📍 {registered_district}",
+                parse_mode="Markdown",
+                reply_markup=markup
+            )
+        else:
+            bot.send_message(user_id, "Кажется, мы вас не узнали. Пожалуйста, отправьте /start")
+        session.close()
+
+    @bot.callback_query_handler(func=lambda call: call.data == 'change_district')
+    def change_district_handler(call):
+        global _districts
+        _districts = _get_districts_dict()
+        markup = telebot.types.InlineKeyboardMarkup()
+        for district in _districts:
+            markup.add(telebot.types.InlineKeyboardButton(district, callback_data=f'district_{district}'))
+        markup.add(telebot.types.InlineKeyboardButton("Другой", callback_data='district_other'))
+        
+        bot.edit_message_text(
+            chat_id=call.message.chat.id,
+            message_id=call.message.message_id,
+            text="📍 Выберите ваш новый район:",
+            reply_markup=markup,
+        )
+        bot.answer_callback_query(call.id)
 
 # ── Вспомогательные функции (не хэндлеры) ────────────────────────────────────
 
@@ -268,6 +321,8 @@ def _process_other_district(message):
         session.commit()
         _bot.send_message(
             user_id,
-            f"Вы зарегистрированы как гражданин в микрорайоне {district_name} (категория 'Другой').",
+            f"✅ Вы успешно зарегистрированы!\n📍 Ваш адрес: *{district_name}*",
+            parse_mode="Markdown",
+            reply_markup=get_citizen_keyboard()
         )
     session.close()
