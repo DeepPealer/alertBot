@@ -42,6 +42,7 @@ class Report(Base):
     description = Column(String, nullable=False)
     status = Column(String, default='new')  # 'new', 'in_work', 'resolved'
     created_at = Column(DateTime, default=datetime.utcnow)
+    resolved_at = Column(DateTime, nullable=True)  # Время закрытия заявки
 
     # ── GIS: координаты инцидента (Этап 2 диплома) ────────────────────────
     # Заполняются автоматически на основе района пользователя

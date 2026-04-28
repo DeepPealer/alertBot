@@ -62,6 +62,10 @@ def update_report_status(report_id):
     report = session.query(Report).get(report_id)
     if report:
         report.status = new_status
+        if new_status == 'resolved':
+            from datetime import datetime
+            report.resolved_at = datetime.utcnow()
+            
         session.commit()
         session.close()
         return jsonify({'success': True})
@@ -169,7 +173,7 @@ def export_csv():
     output = io.StringIO()
     writer = csv.writer(output, delimiter=';', dialect='excel')
     # Пишем заголовок
-    writer.writerow(['ID', 'Дата', 'Статус', 'Описание', 'Район', 'Микрорайон', 'Доп. инфо', 'ID Кластера'])
+    writer.writerow(['ID', 'Дата', 'Статус', 'Описание', 'Район', 'Микрорайон', 'Доп. инфо', 'ID Кластера', 'Время решения'])
     
     for r in reports:
         user = session.query(User).get(r.user_id)
@@ -180,6 +184,16 @@ def export_csv():
         
         status_ru = {'new': 'Новая', 'in_work': 'В работе', 'resolved': 'Решено'}.get(r.status, r.status)
         
+        # Вычисляем время решения
+        resolution_time = ""
+        if r.resolved_at and r.created_at:
+            delta = r.resolved_at - r.created_at
+            # Округляем до минут
+            minutes = int(delta.total_seconds() // 60)
+            hours = minutes // 60
+            mins = minutes % 60
+            resolution_time = f"{hours} ч {mins} мин"
+            
         writer.writerow([
             r.id, 
             date_str, 
@@ -188,7 +202,8 @@ def export_csv():
             district_name, 
             micro_name, 
             custom_loc,
-            r.cluster_id if r.cluster_id else ""
+            r.cluster_id if r.cluster_id else "",
+            resolution_time
         ])
         
     session.close()
