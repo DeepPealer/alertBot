@@ -50,10 +50,19 @@ class Report(Base):
     lat = Column(Float, nullable=True)
     lon = Column(Float, nullable=True)
 
-    # ── GIS: ID кластера для массовых отключений
     cluster_id = Column(Integer, nullable=True)
 
     user = relationship("User", back_populates="reports")
+
+class PlannedOutage(Base):
+    __tablename__ = 'planned_outages'
+    id = Column(Integer, primary_key=True)
+    district_id = Column(Integer, ForeignKey('districts.id'), nullable=False)
+    description = Column(String, nullable=False)
+    scheduled_for = Column(DateTime, nullable=False)
+    is_sent = Column(Integer, default=0)  # 0: Pending, 1: Sent
+
+    district = relationship("District")
 
 # ── Database setup ────────────────────────────────────────────────────────────
 _DATABASE_URL = os.environ.get('DATABASE_URL', 'sqlite:///alertbot.db')

@@ -3,14 +3,53 @@ import csv
 import io
 from dotenv import load_dotenv
 from flask import Flask, request, jsonify, send_from_directory, Response
-from database import Session, Report, User, District, Microdistrict
+from database import Session, Report, User, District, Microdistrict, PlannedOutage
 from flask_cors import CORS
 from utils.geo import get_coordinates
+import telebot
+from datetime import datetime
+from apscheduler.schedulers.background import BackgroundScheduler
 
 load_dotenv()
 
 app = Flask(__name__, static_folder='web')
 CORS(app)
+
+bot = telebot.TeleBot(os.environ.get('BOT_TOKEN'))
+scheduler = BackgroundScheduler()
+
+def broadcast_outage(outage_id):
+    session = Session()
+    outage = session.query(PlannedOutage).get(outage_id)
+    if not outage or outage.is_sent:
+        session.close()
+        return
+
+    users = session.query(User).filter_by(role='citizen', district_id=outage.district_id).all()
+    for user in users:
+        try:
+            bot.send_message(user.telegram_id, f"⚠️ **ПЛАНОВОЕ ОТКЛЮЧЕНИЕ:**\n{outage.description}", parse_mode="Markdown")
+        except Exception as e:
+            print(f"Failed to send to {user.telegram_id}: {e}")
+            
+    outage.is_sent = 1
+    session.commit()
+    session.close()
+
+def schedule_pending_outages():
+    session = Session()
+    pending = session.query(PlannedOutage).filter_by(is_sent=0).all()
+    now = datetime.utcnow()
+    for p in pending:
+        if p.scheduled_for <= now:
+            # Сразу рассылаем, если время пришло или прошло
+            broadcast_outage(p.id)
+        else:
+            scheduler.add_job(broadcast_outage, 'date', run_date=p.scheduled_for, args=[p.id], id=f'outage_{p.id}', replace_existing=True)
+    session.close()
+
+scheduler.start()
+schedule_pending_outages()
 
 @app.route('/')
 def index():
@@ -215,6 +254,48 @@ def export_csv():
         mimetype="text/csv",
         headers={"Content-disposition": "attachment; filename=reports_export.csv"}
     )
+
+# ── API: Справочник районов ──────────────────────────────────────────────────
+@app.route('/api/districts', methods=['GET'])
+def get_districts():
+    session = Session()
+    districts = session.query(District).all()
+    result = [{"id": d.id, "name": d.name} for d in districts]
+    session.close()
+    return jsonify(result)
+
+# ── API: Создание планового отключения ───────────────────────────────────────
+@app.route('/api/planned_outages', methods=['POST'])
+def create_planned_outage():
+    data = request.json
+    district_id = data.get('district_id')
+    description = data.get('description')
+    scheduled_for_str = data.get('scheduled_for')
+    
+    if not all([district_id, description, scheduled_for_str]):
+        return jsonify({'success': False, 'error': 'Missing fields'}), 400
+        
+    try:
+        scheduled_for = datetime.fromisoformat(scheduled_for_str.replace('Z', '+00:00'))
+        # Переводим в naive utc для базы
+        scheduled_for = scheduled_for.replace(tzinfo=None)
+    except Exception as e:
+        return jsonify({'success': False, 'error': 'Invalid date format'}), 400
+
+    session = Session()
+    outage = PlannedOutage(district_id=district_id, description=description, scheduled_for=scheduled_for)
+    session.add(outage)
+    session.commit()
+    
+    # Добавляем задачу в планировщик
+    now = datetime.utcnow()
+    if scheduled_for <= now:
+        broadcast_outage(outage.id)
+    else:
+        scheduler.add_job(broadcast_outage, 'date', run_date=scheduled_for, args=[outage.id], id=f'outage_{outage.id}')
+        
+    session.close()
+    return jsonify({'success': True})
 
 if __name__ == '__main__':
     port = int(os.environ.get('FLASK_PORT', 5000))

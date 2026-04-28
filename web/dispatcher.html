@@ -388,6 +388,7 @@
         <div class="tab active" id="tab-list" onclick="switchTab('list')">📋 Заявки</div>
         <div class="tab" id="tab-map" onclick="switchTab('map')">🗺️ Карта</div>
         <div class="tab" id="tab-analytics" onclick="switchTab('analytics')">📊 Аналитика</div>
+        <div class="tab" id="tab-outages" onclick="switchTab('outages')">📣 Отключения</div>
     </div>
 
     <!-- List Panel -->
@@ -446,6 +447,29 @@
         <button class="action-btn" style="width:100%; background: var(--accent); margin-top:10px; color:white; border:none; padding:12px; border-radius: var(--radius-sm); font-weight: 600;" onclick="exportCSV()">
             📥 Скачать отчёт (CSV)
         </button>
+    </div>
+
+    <!-- Planned Outages Panel -->
+    <div id="outages-panel" class="content" style="display:none; padding-bottom: 30px;">
+        <div class="report-card">
+            <h3 style="margin-bottom: 15px; font-size: 16px; color: var(--text);">Запланировать отключение</h3>
+            <p style="font-size: 13px; color: var(--text-dim); margin-bottom: 20px;">
+                Используйте эту форму для создания массовой рассылки жителям конкретного района. Сообщения будут отправлены автоматически в указанное время.
+            </p>
+            
+            <label style="display:block; margin-bottom: 5px; font-size: 13px; color: var(--text-dim);">Район:</label>
+            <select id="outage-district" style="width:100%; padding: 10px; margin-bottom: 15px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); outline: none;"></select>
+            
+            <label style="display:block; margin-bottom: 5px; font-size: 13px; color: var(--text-dim);">Дата и время (ваше локальное):</label>
+            <input type="datetime-local" id="outage-time" style="width:100%; padding: 10px; margin-bottom: 15px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); outline: none;">
+            
+            <label style="display:block; margin-bottom: 5px; font-size: 13px; color: var(--text-dim);">Текст предупреждения:</label>
+            <textarea id="outage-desc" rows="4" placeholder="Уважаемые жители! Завтра с 10:00 до 12:00 будут проводиться плановые работы..." style="width:100%; padding: 10px; margin-bottom: 20px; background: var(--bg); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); outline: none; resize: vertical;"></textarea>
+            
+            <button class="action-btn" style="width:100%; background: var(--success); color:white; border:none; padding:12px; border-radius: var(--radius-sm); font-weight: 600;" onclick="scheduleOutage()">
+                ⏳ Запланировать рассылку
+            </button>
+        </div>
     </div>
 
     <!-- Toast -->
@@ -582,13 +606,79 @@
             document.getElementById('tab-list').classList.toggle('active', tab === 'list');
             document.getElementById('tab-map').classList.toggle('active', tab === 'map');
             document.getElementById('tab-analytics').classList.toggle('active', tab === 'analytics');
+            document.getElementById('tab-outages').classList.toggle('active', tab === 'outages');
             
             document.getElementById('list-panel').style.display = tab === 'list' ? 'block' : 'none';
             document.getElementById('map-panel').style.display = tab === 'map' ? 'block' : 'none';
             document.getElementById('analytics-panel').style.display = tab === 'analytics' ? 'block' : 'none';
+            document.getElementById('outages-panel').style.display = tab === 'outages' ? 'block' : 'none';
             
             if (tab === 'map') loadMap();
             if (tab === 'analytics') loadAnalytics();
+            if (tab === 'outages') loadDistricts();
+        }
+
+        // ── Planned Outages ───────────────────────────────────────
+        let districtsLoaded = false;
+        async function loadDistricts() {
+            if (districtsLoaded) return;
+            try {
+                const res = await fetch(`${API}/api/districts`);
+                const districts = await res.json();
+                const select = document.getElementById('outage-district');
+                districts.forEach(d => {
+                    const opt = document.createElement('option');
+                    opt.value = d.id;
+                    opt.textContent = d.name;
+                    select.appendChild(opt);
+                });
+                districtsLoaded = true;
+                
+                // Устанавливаем текущее время по умолчанию (округляем до следующего часа)
+                const now = new Date();
+                now.setHours(now.getHours() + 1);
+                now.setMinutes(0);
+                // Формат YYYY-MM-DDThh:mm
+                const pad = n => n.toString().padStart(2, '0');
+                document.getElementById('outage-time').value = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+            } catch(e) {
+                console.error(e);
+                showToast('Ошибка загрузки районов', 'error');
+            }
+        }
+
+        async function scheduleOutage() {
+            const district_id = document.getElementById('outage-district').value;
+            const time_val = document.getElementById('outage-time').value;
+            const desc = document.getElementById('outage-desc').value.trim();
+            
+            if (!district_id || !time_val || !desc) {
+                showToast('Заполните все поля!', 'error');
+                return;
+            }
+            
+            // Получаем ISO строку в UTC
+            const dateObj = new Date(time_val);
+            const scheduled_for = dateObj.toISOString();
+            
+            try {
+                const res = await fetch(`${API}/api/planned_outages`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ district_id, scheduled_for, description: desc })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('✅ Рассылка запланирована!', 'success');
+                    document.getElementById('outage-desc').value = '';
+                    switchTab('list');
+                } else {
+                    showToast(data.error || 'Ошибка планирования', 'error');
+                }
+            } catch(e) {
+                console.error(e);
+                showToast('Ошибка сети', 'error');
+            }
         }
 
         // ── Map ───────────────────────────────────────────────────
