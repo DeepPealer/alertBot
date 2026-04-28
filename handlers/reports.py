@@ -62,6 +62,28 @@ def register(bot: telebot.TeleBot):
         
         session.close()
 
+    # ── Обработка оценок (Rating System) ────────────────────────────────────
+    @bot.callback_query_handler(func=lambda call: call.data.startswith('rate_'))
+    def handle_rating(call):
+        # format: rate_REPORTID_STARS
+        try:
+            _, report_id, stars = call.data.split('_')
+            session = Session()
+            report = session.query(Report).get(int(report_id))
+            if report:
+                report.rating = int(stars)
+                session.commit()
+                bot.answer_callback_query(call.id, "Спасибо за оценку!")
+                bot.edit_message_text(
+                    chat_id=call.message.chat.id,
+                    message_id=call.message.message_id,
+                    text=f"✅ Спасибо! Вы поставили оценку: {'⭐' * int(stars)}"
+                )
+            session.close()
+        except Exception as e:
+            print(f"Rating error: {e}")
+            bot.answer_callback_query(call.id, "Ошибка сохранения оценки")
+
 
 # ── Приватные next_step хэндлеры ─────────────────────────────────────────────
 
@@ -80,7 +102,15 @@ def _process_incident_report(message):
             micro_name = user.microdistrict.name if user.microdistrict else None
             lat, lon = get_coordinates(district_name, micro_name)
 
-        report = Report(user_id=user.id, description=description, status='new', lat=lat, lon=lon)
+        # ── Умная приоритизация (Smart Labeling) ──────────────────────────
+        # Поиск ключевых слов для автоматического назначения высокого приоритета
+        priority = 'normal'
+        critical_keywords = ['искр', 'пожар', 'дым', 'болница', 'больниц', 'детский сад', 'школ', 'реанимац', 'взрыв', 'горит']
+        desc_lower = description.lower()
+        if any(kw in desc_lower for kw in critical_keywords):
+            priority = 'critical'
+
+        report = Report(user_id=user.id, description=description, status='new', lat=lat, lon=lon, priority=priority)
         session.add(report)
         session.commit()
         

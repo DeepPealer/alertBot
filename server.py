@@ -86,7 +86,9 @@ def get_reports():
             'district': district_name,
             'lat': r.lat,
             'lon': r.lon,
-            'cluster_id': r.cluster_id
+            'cluster_id': r.cluster_id,
+            'priority': r.priority,
+            'rating': r.rating
         })
     session.close()
     return jsonify(result)
@@ -106,6 +108,33 @@ def update_report_status(report_id):
             report.resolved_at = datetime.utcnow()
             
         session.commit()
+        
+        # ── Уведомление пользователя о смене статуса ──────────────────────
+        try:
+            user = session.query(User).get(report.user_id)
+            if user and user.telegram_id:
+                status_texts = {
+                    'in_work': "🛠 **Ваша заявка принята в работу!**\nСпециалисты уже занимаются устранением проблемы.",
+                    'resolved': "✅ **Ваша заявка выполнена!**\nПроблема должна быть устранена."
+                }
+                msg_text = status_texts.get(new_status)
+                if msg_text:
+                    bot.send_message(user.telegram_id, msg_text, parse_mode="Markdown")
+                
+                # Если заявка решена — просим оценку
+                if new_status == 'resolved':
+                    from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+                    markup = InlineKeyboardMarkup()
+                    btns = [InlineKeyboardButton(str(i), callback_data=f"rate_{report.id}_{i}") for i in range(1, 6)]
+                    markup.add(*btns)
+                    bot.send_message(
+                        user.telegram_id, 
+                        "⭐ Пожалуйста, оцените качество выполнения заявки:", 
+                        reply_markup=markup
+                    )
+        except Exception as e:
+            print(f"Error notifying user: {e}")
+
         session.close()
         return jsonify({'success': True})
 

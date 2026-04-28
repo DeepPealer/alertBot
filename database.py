@@ -41,8 +41,10 @@ class Report(Base):
     user_id = Column(Integer, ForeignKey('users.id'))
     description = Column(String, nullable=False)
     status = Column(String, default='new')  # 'new', 'in_work', 'resolved'
+    priority = Column(String, default='normal')  # 'low', 'normal', 'critical'
     created_at = Column(DateTime, default=datetime.utcnow)
     resolved_at = Column(DateTime, nullable=True)  # Время закрытия заявки
+    rating = Column(Integer, nullable=True)  # Оценка пользователя (1-5)
 
     # ── GIS: координаты инцидента (Этап 2 диплома) ────────────────────────
     # Заполняются автоматически на основе района пользователя

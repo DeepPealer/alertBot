@@ -557,7 +557,13 @@
                     actions = `<button class="action-btn btn-resolve" onclick="updateStatus(${r.id},'resolved')">✅ Выполнено</button>`;
                 }
 
-                let isCluster = r.cluster_id ? `<div style="margin-top:8px;"><span class="badge badge-danger" style="background:var(--danger);color:#fff;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:bold;">🔥 МАССОВАЯ АВАРИЯ</span></div>` : '';
+                let isCluster = r.cluster_id ? `<span class="badge" style="background:var(--danger);color:#fff;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:bold;">🔥 МАССОВАЯ АВАРИЯ</span>` : '';
+                let isCritical = r.priority === 'critical' ? `<span class="badge" style="background:var(--warning);color:#000;padding:4px 8px;border-radius:4px;font-size:11px;font-weight:bold;margin-left:5px;">⚠️ КРИТИЧЕСКАЯ</span>` : '';
+                
+                let ratingStars = '';
+                if (r.rating) {
+                    ratingStars = `<div style="margin-top:8px; font-size:13px; color:var(--warning);">Оценка: ${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)}</div>`;
+                }
 
                 card.innerHTML = `
                     <div class="card-top">
@@ -565,7 +571,11 @@
                         <span class="status-badge ${st.cls}">${st.label}</span>
                     </div>
                     <div class="card-description">${r.description}</div>
-                    ${isCluster}
+                    <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:5px;">
+                        ${isCritical}
+                        ${isCluster}
+                    </div>
+                    ${ratingStars}
                     <div class="card-meta">
                         <span class="card-location">📍 ${r.user_info}</span>
                         <span>${r.created_at.slice(5)}</span>
