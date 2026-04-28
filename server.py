@@ -207,28 +207,49 @@ def get_analytics():
     
     by_status = {'new': 0, 'in_work': 0, 'resolved': 0}
     by_district = {}
+    by_priority = {'low': 0, 'normal': 0, 'critical': 0}
+    
+    ratings_by_district = {} # {dist_name: [ratings]}
+    all_ratings = []
 
     for r in reports:
         # Считаем статусы
         if r.status in by_status:
             by_status[r.status] += 1
-        else:
-            by_status[r.status] = 1
             
-        # Считаем районы
+        # Считаем приоритеты
+        if r.priority in by_priority:
+            by_priority[r.priority] += 1
+            
+        # Считаем районы и оценки
         user = session.query(User).get(r.user_id)
+        d_name = "Неизвестно"
         if user and user.district:
             d_name = user.district.name
-            by_district[d_name] = by_district.get(d_name, 0) + 1
         elif user and user.custom_location:
-            by_district['Другое'] = by_district.get('Другое', 0) + 1
-        else:
-            by_district['Неизвестно'] = by_district.get('Неизвестно', 0) + 1
+            d_name = "Другое"
+            
+        by_district[d_name] = by_district.get(d_name, 0) + 1
+        
+        if r.rating:
+            all_ratings.append(r.rating)
+            if d_name not in ratings_by_district:
+                ratings_by_district[d_name] = []
+            ratings_by_district[d_name].append(r.rating)
+
+    # Вычисляем средние оценки
+    avg_total = round(sum(all_ratings) / len(all_ratings), 2) if all_ratings else 0
+    avg_by_district = {}
+    for d, ratings in ratings_by_district.items():
+        avg_by_district[d] = round(sum(ratings) / len(ratings), 2)
 
     session.close()
     return jsonify({
         'by_status': by_status,
-        'by_district': by_district
+        'by_district': by_district,
+        'by_priority': by_priority,
+        'avg_rating_total': avg_total,
+        'avg_rating_by_district': avg_by_district
     })
 
 # ── API: Экспорт в CSV ────────────────────────────────────────────────────────
