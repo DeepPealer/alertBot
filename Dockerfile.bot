@@ -16,5 +16,6 @@ COPY update_db.py .
 
 # Копируем пакет хэндлеров
 COPY handlers/ handlers/
+COPY utils/ utils/
 
 CMD ["python", "bot.py"]

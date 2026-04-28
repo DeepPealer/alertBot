@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Копируем исходники
 COPY database.py .
 COPY server.py .
+COPY utils/ utils/
 
 # Копируем статику веб-панели (без бинарников ngrok)
 COPY web/app.js web/
